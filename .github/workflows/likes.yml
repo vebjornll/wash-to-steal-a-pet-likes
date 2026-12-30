@@ -1,0 +1,33 @@
+name: likes
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: likes
+jobs:
+  likes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the count and save it when it changed
+        run: |
+          curl -fsS --retry 3 --max-time 20 "https://games.roblox.com/v1/games/votes?universeIds=10790185066" -o /tmp/votes.json
+          python3 - <<'PY'
+          import json, time
+          v = json.load(open("/tmp/votes.json"))["data"][0]
+          likes = int(v["upVotes"])
+          try:
+              old = json.load(open("likes.json"))
+          except Exception:
+              old = {}
+          # a commit at least once a week keeps the schedule alive
+          if old.get("likes") != likes or time.time() - old.get("at", 0) > 7 * 86400:
+              json.dump({"likes": likes, "at": int(time.time())}, open("likes.json", "w"))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add likes.json
+          git diff --cached --quiet || (git commit -m "likes" && git push)
